@@ -97,7 +97,8 @@ pub struct CFRule {
 ///   - zone name
 ///   - zone ID
 ///   - if the server's domain is a too deep subdomain of the zone
-///   - if all the inbound ports are a subset of Cloudflare ports
+///   - if all inbounds are Cloudflare compatible and the inbounds ports are
+///     a subset of Cloudflare secure ports
 ///
 /// The optional list data is only needed if a server wants Cloudflare
 /// proxy on top of DNS management.
@@ -106,7 +107,7 @@ pub struct CFState {
     pub zone_name: String,
     pub zone_id: String,
     pub too_deep: bool,
-    pub cloudflare_only: bool,
+    pub cloudflared_inbounds: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list_data: Option<CFListData>,
 }
@@ -357,10 +358,10 @@ impl KetServer {
             cf_ports_hs.insert(port);
         }
 
-        // A server is cloudflare_only if both are true:
+        // A server is cloudflared_inbounds if both are true:
         // - all of its inbounds are using Cloudflare ports
         // - all of its inbounds are Cloudflare compatible
-        let cloudflare_only =
+        let cloudflared_inbounds =
             if inbounds_ports_hs.is_subset(&cf_ports_hs) && all_cloudflare_compatible {
                 true
             } else {
@@ -432,7 +433,7 @@ impl KetServer {
             zone_name,
             zone_id,
             too_deep,
-            cloudflare_only,
+            cloudflared_inbounds,
             list_data: cf_list_data,
         };
 

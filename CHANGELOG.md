@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1] - 2026-09-07
+
+### Fixed
+
+- Proper sync/async handling in `perform_server_destruction` & `get_cloud_clients`
+
+### Changed
+
+- Better variable naming for code readability
+
 ## [0.2.0] - 2026-09-02
 
 ### Added

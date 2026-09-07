@@ -139,7 +139,7 @@
     type: A
     value: "{{ cloudflare_ipv4_address }}"
     ttl: 1
-    proxied: "{{ cloudflare_proxied and cloudflare_only }}"
+    proxied: "{{ cloudflare_proxied and cloudflared_inbounds }}"
     state: present
     solo: true
     comment: "xcplane-ansible-managed"
@@ -170,7 +170,7 @@
     type: AAAA
     value: "{{ cloudflare_ipv6_address }}"
     ttl: 1
-    proxied: "{{ cloudflare_proxied and cloudflare_only }}"
+    proxied: "{{ cloudflare_proxied and cloudflared_inbounds }}"
     state: present
     solo: true
     comment: "xcplane-ansible-managed"

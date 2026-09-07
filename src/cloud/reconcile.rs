@@ -15,11 +15,12 @@ use tracing::{Instrument, Span, info, instrument, warn};
 use url::Host;
 
 use crate::{
-    ansible::{AnsibleAction, AnsibleConn, AnsibleOutput, AnsibleRun},
+    ansible::{AnsibleAction, AnsibleConn, AnsibleRun},
     cli::RebaseOpts,
     cloudflare::prepare_cloudflare_state,
     types::{
-        BoxError, Cloud, Inbound, InboundKind, KetServer, Secrets, ServerState, SvcKind, WorkSpace,
+        BoxError, Cloud, Inbound, InboundKind, JoinSetTask, KetServer, Secrets, ServerState,
+        SvcKind, WorkSpace,
     },
 };
 
@@ -31,12 +32,6 @@ pub enum ReconMode {
     Reload,
     Remap,
     Rebase,
-}
-
-/// A struct carrying information in the joinset of Rebase operations
-struct JoinSetTask {
-    server: Arc<KetServer>,
-    task: Result<AnsibleOutput, BoxError>,
 }
 
 /// Holds information about added or removed inbounds for a server in the new
@@ -369,7 +364,7 @@ async fn deploy_rebase(
             .ok_or("Couldn't take a reference to the CFState struct.")?;
 
         if old_server.cloudflare_proxied != new_server.cloudflare_proxied
-            || old_cfstate.cloudflare_only != new_cfstate.cloudflare_only
+            || old_cfstate.cloudflared_inbounds != new_cfstate.cloudflared_inbounds
         {
             ansible_actions.append(&mut vec![
                 AnsibleAction::Cloudflare,

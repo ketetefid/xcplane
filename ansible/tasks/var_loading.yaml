@@ -141,7 +141,7 @@
       - cloudflare_state.zone_id is string
       - cloudflare_state.zone_id | trim | length > 0
 
-      - cloudflare_state.cloudflare_only is boolean
+      - cloudflare_state.cloudflared_inbounds is boolean
 ##########################################################
 - name: Checking Task 3.1 - Define derived variables part 1
   ansible.builtin.set_fact:
@@ -163,7 +163,7 @@
     # acme_directory: https://acme-staging-v02.api.letsencrypt.org/directory
     cloudflare_zone: "{{ cloudflare_state.zone_name }}"
     cloudflare_zone_id: "{{ cloudflare_state.zone_id }}"
-    cloudflare_only: "{{ cloudflare_state.cloudflare_only }}"
+    cloudflared_inbounds: "{{ cloudflare_state.cloudflared_inbounds }}"
 ##########################################################
 - name: Checking Task 3.2 - Get the Cloudflare list data for fail2ban if it is defined
   ansible.builtin.set_fact:

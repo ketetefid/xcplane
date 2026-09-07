@@ -19,9 +19,9 @@ use tokio::sync::{
     mpsc::{Receiver, Sender},
     oneshot,
 };
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio_rusqlite::Connection as SqlConn;
-use tracing::{info, instrument};
+use tracing::{Instrument, Span, info, instrument};
 
 use crate::ansible::destroy_server;
 use crate::cli::{
@@ -33,8 +33,8 @@ use crate::cloud::{parse_cloud_config, spawn_task};
 use crate::constants::{EXIT_REBASE, EXIT_RELOAD, EXIT_REMAP, EXIT_RESTART, PID_NAME, SOCKET_NAME};
 use crate::db::create_backup;
 use crate::types::{
-    BoxError, Cloud, Daemon, DashAction, ServerState, SvcEntry, SvcHealth, TaskEntry, TaskHandle,
-    TaskMap, WorkSpace,
+    BoxError, Cloud, Daemon, DashAction, JoinSetTask, ServerState, SvcEntry, SvcHealth, TaskEntry,
+    TaskHandle, TaskMap, WorkSpace,
 };
 
 /// The list of commands that are used for channel communication with the the
@@ -440,21 +440,39 @@ pub fn build_servers_creds(cloud: &Cloud, show_all: bool) -> Result<DaemonReply,
 /// xcplane and the user can freely add/delete clients to/from an inbound.
 pub async fn get_cloud_clients(cloud: &Cloud) -> Result<DaemonReply, BoxError> {
     let mut clients = HashMap::<String, String>::new();
+    let mut get_clients = JoinSet::new();
+    let current_span = Span::current();
+
     for server in cloud
         .servers
         .iter()
         .filter(|s| s.enabled && s.state.load() == ServerState::Production)
     {
+        let the_server = server.clone();
+
+        get_clients.spawn(
+            async move {
+                JoinSetTask {
+                    task: (&the_server).xui_call_clients().await,
+                    server: the_server,
+                }
+            }
+            .instrument(current_span.clone()),
+        );
+    }
+
+    while let Some(res) = get_clients.join_next().await {
+        let joinset_task = res?;
         clients
-            .entry(server.name.clone())
-            .or_insert(server.xui_call_clients().await?);
+            .entry(joinset_task.server.name.clone())
+            .or_insert(joinset_task.task?);
     }
 
     Ok(DaemonReply::Clients(clients))
 }
 // =============================================================
 /// Checks the given server to be destroyed and applies the destruction
-pub async fn perform_server_destruction(
+pub fn perform_server_destruction(
     cloud: &Cloud,
     conn: Arc<SqlConn>,
     name: &str,

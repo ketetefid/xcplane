@@ -317,9 +317,9 @@ pub async fn send_socket_command(
 /// Directly prints the socket reply, or shows it in a pager (less)
 pub fn process_socket_reply(clicomm: &CliComm, reply: &str) -> Result<(), BoxError> {
     match clicomm {
-        // For credentials, we use the pager as a more secure option
-        CliComm::Creds(_) => show_with_less(reply)?,
-        CliComm::Clients => show_with_less(reply)?,
+        // For showing credentials and list of clients, we use the pager as a
+        // more secure option
+        CliComm::Creds(_) | CliComm::Clients => show_with_less(reply)?,
         _ => println!("Received reply from the socket:\n\n{}", reply),
     }
 

@@ -518,7 +518,7 @@ async fn daemon_core(
 			    &mut taskmap,
 			    workspace.clone(),
 			    txd.clone()
-			).await;
+			);
 
 			let _ = cmd.reply.send(destroy_result);
 		    }
