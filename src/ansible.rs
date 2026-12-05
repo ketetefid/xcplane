@@ -59,7 +59,8 @@ pub struct AnsibleOutput {
 }
 
 /// Holds the data that will be passed as extra variables to Ansible:
-/// ansible_vars as a json string, and the path to the inventory file
+/// ansible_vars as a json string, and the path to the inventory file, along
+/// with the determined paths to log files
 pub struct AnsibleData {
     pub ansible_vars: String,
     pub inventory_path: PathBuf,
@@ -364,7 +365,8 @@ impl AnsibleRun {
 
                     while let Ok(Some(line)) = out_reader.next_line().await {
                         info!(message = line);
-                        buf.extend_from_slice(line.as_bytes());
+                        // We're done with line; just consume it
+                        buf.extend(line.as_bytes());
                         buf.push(b'\n');
                     }
 
@@ -379,7 +381,7 @@ impl AnsibleRun {
 
                     while let Ok(Some(line)) = err_reader.next_line().await {
                         info!(message = line);
-                        buf.extend_from_slice(line.as_bytes());
+                        buf.extend(line.as_bytes());
                         buf.push(b'\n');
                     }
 
@@ -735,8 +737,13 @@ pub async fn full_setup(
                 let cred_str = fs::read_to_string(&cred_file).await?;
                 let cred: Xui = serde_yaml::from_str(&cred_str)?;
 
-                mark_server_production(workspace.clone(), conn, server.clone(), cred.xui_token)
-                    .await?;
+                mark_server_production(
+                    workspace.clone(),
+                    conn.clone(),
+                    server.clone(),
+                    cred.xui_token,
+                )
+                .await?;
 
                 // We delete older backups in case this is a reinstall
                 delete_xui_backups(&workspace, &server).await??;
@@ -781,8 +788,15 @@ pub async fn full_setup(
                 error!(
                     stdout = %res.stdout.display(),
                     stderr = %res.stderr.display(),
-                    "failed"
+                    "failed--rolling back"
                 );
+
+                // We will unwind most of the changes made to the server, in
+                // case of a full setup failure. An incomplete full setup can
+                // cause the next attempt to fail, so this rollback will avert
+                // such conditions.
+                destroy_server(conn, server, workspace, txd).await?;
+                info!("rolled back");
             }
         }
 

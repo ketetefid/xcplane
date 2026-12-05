@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-05
+
+### Added
+
+- Rollback support for failed full setup
+
 ## [0.2.1] - 2026-09-07
 
 ### Fixed

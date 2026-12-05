@@ -21,7 +21,7 @@ pub fn init_log(state_dir: &Path) -> Result<WorkerGuard, BoxError> {
         .build(state_dir)?;
 
     /*
-     Spawn a dedicated background thread to handle actual disk IO:
+     Spawn a dedicated background task to handle actual disk IO:
 
     - file_writer: A handle used by the logging layers to enqueue log lines
       instantly without blocking the application.

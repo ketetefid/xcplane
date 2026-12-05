@@ -20,6 +20,8 @@ auto-fix = true
 fix-threshold = 20
 
 # Monitoring interval between health checks in seconds (default: 60)
+# There is a minimum monitoring interval of 21 seconds. Shorter than
+# this can cause problems, therefore, it will be substituted with 21.
 monitor-interval = 120
 
 

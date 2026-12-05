@@ -57,11 +57,7 @@ pub struct Daemon {
     pub sock_file: PathBuf,
 }
 
-pub struct TrackedTask {
-    pub kind: TaskEntry,
-    pub task: TaskHandle,
-}
-
+/// The enum of prominent tasks that xcplane daemon runs and tracks
 #[derive(Debug, Clone, Eq, Hash, PartialEq, AsRefStr, Display)]
 pub enum TaskEntry {
     SshMonitor(Arc<SvcInfo>),
@@ -77,6 +73,9 @@ pub enum TaskEntry {
     GeoipUpdater,
 }
 
+/// TaskHandle carries TaskEntry's joinhandle for different possible output
+/// types. It is used to store related task data in a task registry like
+/// TaskMap.
 pub enum TaskHandle {
     Detached(JoinHandle<Result<(), BoxError>>),
     Outputter(JoinHandle<Result<Output, BoxError>>),

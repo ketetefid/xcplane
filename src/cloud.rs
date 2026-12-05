@@ -4,6 +4,7 @@ pub mod reconcile;
 pub mod server;
 pub mod service;
 
+use arc_swap::ArcSwapOption;
 use serde::Deserialize;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::{collections::HashSet, sync::Arc};
@@ -333,7 +334,10 @@ pub async fn parse_cloud_config(workspace: &WorkSpace) -> Result<Cloud, BoxError
         // Add the super inbound for each server too
         s.inbounds.push(Inbound::super_inbound());
 
-        s.xui = None.into();
+        // Although the implicit default values for the rest of the fields are
+        // correct, for the sake of being explicit we assign default values here
+        s.xui = ArcSwapOption::empty();
+        s.cfstate = ArcSwapOption::empty();
         s.login_gate = Arc::new(Mutex::new(()));
     }
 
