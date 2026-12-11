@@ -3,18 +3,45 @@
 
 # Firewall final
 #
-# This task will deploy nftables.conf with all the sets, flush all chains if
-# necessary and reload nftables. This enforces the final state of firewall, but
-# no set is updated as other tasks themselves are expected to update the set
-# elements.
+# This task will:
+#  - Install the override config that enables restoration to a last saved state
+#  - Deploy nftables.conf with all the sets
+#  - Flush all chains if necessary
+#  - Reload nftables
+#
+# This enforces the final state of firewall, but no set is updated as other
+# tasks themselves are expected to update the set elements. The override config
+# automatically will restore the last state of firewall in case nftables is
+# restarted.
 ########################################################
-- name: Firewall Task 1 - Check if xcplane table exists
+- name: Firewall Task 1 - Place the nftables systemd override config
+  block:
+    - name: Firewall Task 1.1 - Delete all override nftables configs
+      ansible.builtin.file:
+        path: /etc/systemd/system/nftables.service.d/
+        state: absent
+
+    - name: Firewall Task 1.2 - Create /etc/systemd/system/nftables.service.d/ fresh
+      ansible.builtin.file:
+        path: /etc/systemd/system/nftables.service.d/
+        state: directory
+        mode: '0755'
+
+    - name: Firewall Task 1.3 - Put the restorer config
+      ansible.builtin.copy:
+        src: "{{ configs_path }}/nft/xcplane-override.conf"
+        dest: /etc/systemd/system/nftables.service.d/xcplane-override.conf
+        mode: '0644'
+        owner: root
+        group: root
+########################################################
+- name: Firewall Task 2 - Check if xcplane table exists
   ansible.builtin.command: nft list table inet xcplane
   register: xcplane_table
   changed_when: false
   failed_when: false
 ########################################################
-- name: Firewall Task 2 - Deploy final nftables.conf
+- name: Firewall Task 3 - Deploy final nftables.conf
   ansible.builtin.template:
     src: "{{ configs_path }}/nft/nftables.conf"
     dest: /etc/nftables.conf
@@ -23,14 +50,15 @@
     mode: '0600'
     validate: nft --check -f %s
 ########################################################
-- name: Firewall Task 3 - Flush rules if xcplane table exits
+- name: Firewall Task 4 - Flush rules if xcplane table exits
   ansible.builtin.command: nft -f /etc/nftables.d/flush-rules.nft
   when: xcplane_table.rc == 0
   changed_when: xcplane_table.rc == 0
 ########################################################
 # Ansible starts the unit with 'reloaded' if it is stopped
-- name: Firewall Task 4 - Reload nftables systemd service
+- name: Firewall Task 5 - Reload nftables systemd service
   ansible.builtin.systemd_service:
     state: reloaded
     name: nftables
+    daemon_reload: true
 ########################################################

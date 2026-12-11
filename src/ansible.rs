@@ -35,8 +35,9 @@ use crate::xui::db::{delete_xui_backups, last_xui_db};
 // All Ansible task filenames
 use crate::constants::{
     ACME, ADD_INBOUND, BASE_SETUP, BASICS, BOOTSTRAP, CLOUDFLARE, CLOUDFLARE_DEL, DEL_INBOUND,
-    DESTROY_SERVER, DNS_RESET, DOH_SETUP, FAIL2BAN, FIREWALL, FIREWALL_BOOTSTRAP, FULL_SETUP,
-    NGINX_FIX1, NGINX_FIX2, NGINX_SETUP, PORTS_CHECK, SSH_SETUP, XRAY_FIX1, XRAY_FIX2, XUI_AUTH,
+    DESTROY_SERVER, DNS_RESET, DOH_SETUP, FAIL2BAN, FIREWALL, FIREWALL_BOOTSTRAP, FIREWALL_SAVE,
+    FULL_SETUP, NGINX_FIX1, NGINX_FIX2, NGINX_SETUP, PORTS_CHECK, SSH_SETUP, XRAY_FIX1, XRAY_FIX2,
+    XUI_AUTH,
 };
 
 /// All the data need for running Ansible on a server
@@ -177,7 +178,8 @@ pub enum AnsibleAction {
     so that in case of a failure we are not locked out for a re-run.
     */
     SSH,           // id: 23
-    DestroyServer, // id: 24
+    FirewallSave,  // id: 24
+    DestroyServer, // id: 25
 }
 
 /// A struct holding a vector of task filenames that correspond to a series of
@@ -282,6 +284,7 @@ impl AnsibleAction {
             AnsibleAction::Bootstrap => BOOTSTRAP,
             AnsibleAction::Firewall => FIREWALL,
             AnsibleAction::FirewallBootstrap => FIREWALL_BOOTSTRAP,
+            AnsibleAction::FirewallSave => FIREWALL_SAVE,
             AnsibleAction::OutblockedUpdate => OUTBLOCKED_UPDATE,
             AnsibleAction::Fail2ban => FAIL2BAN,
             AnsibleAction::BaseSetup => BASE_SETUP,

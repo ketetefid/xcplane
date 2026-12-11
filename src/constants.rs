@@ -130,6 +130,7 @@ pub const BOOTSTRAP: &str = "bootstrap.yaml";
 pub const FAIL2BAN: &str = "fail2ban_setup.yaml";
 pub const FIREWALL: &str = "firewall.yaml";
 pub const FIREWALL_BOOTSTRAP: &str = "firewall_bootstrap.yaml";
+pub const FIREWALL_SAVE: &str = "firewall_save.yaml";
 pub const OUTBLOCKED_UPDATE: &str = "outblocked_update.yaml";
 pub const XUI_LOGIN: &str = "xui_login.yaml";
 pub const XUI_AUTH: &str = "xui_auth.yaml";

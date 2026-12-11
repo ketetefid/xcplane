@@ -1,0 +1,17 @@
+---
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Saves the current state of xcplane nft table. This task is invoked after all
+# nft operations to save the last state of firewall.
+########################################################
+- name: Firewall Save - Catch the sate of xcplane nft table
+  ansible.builtin.command: nft list table inet xcplane
+  register: nft_state
+  changed_when: false
+########################################################
+- name: Firewall Save - Save the sate of xcplane nft table to a file
+  ansible.builtin.copy:
+    dest: '/etc/nftables.d/xcplane-saved-state.nft'
+    mode: '0640'
+    content: "{{ nft_state.stdout }}"
+########################################################

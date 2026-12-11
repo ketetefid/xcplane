@@ -351,6 +351,7 @@ async fn deploy_rebase(
                 AnsibleAction::PortsCheck,
                 AnsibleAction::SSH,
                 AnsibleAction::Fail2ban,
+                AnsibleAction::FirewallSave,
             ]);
         }
 
@@ -371,6 +372,7 @@ async fn deploy_rebase(
                 AnsibleAction::Nginx,
                 AnsibleAction::Fail2ban,
                 AnsibleAction::Firewall,
+                AnsibleAction::FirewallSave,
             ]);
         }
 
@@ -378,7 +380,10 @@ async fn deploy_rebase(
         let new_oubound_block = new_server.outbound_block.iter().collect::<HashSet<_>>();
 
         if old_outbound_block != new_oubound_block {
-            ansible_actions.append(&mut vec![AnsibleAction::OutblockedUpdate]);
+            ansible_actions.append(&mut vec![
+                AnsibleAction::OutblockedUpdate,
+                AnsibleAction::FirewallSave,
+            ]);
         }
 
         // Adding/Removing inbounds will be completely applied as the force flag
@@ -390,8 +395,11 @@ async fn deploy_rebase(
         if let Some(rebase) = rebase_data {
             if !rebase.removed_inbounds.is_empty() {
                 // Firewall enforcement is already applied in add/del inbound tasks
-                ansible_actions
-                    .append(&mut vec![AnsibleAction::XuiAuth, AnsibleAction::DelInbound]);
+                ansible_actions.append(&mut vec![
+                    AnsibleAction::XuiAuth,
+                    AnsibleAction::DelInbound,
+                    AnsibleAction::FirewallSave,
+                ]);
             }
 
             if !rebase.added_inbounds.is_empty() {
@@ -399,6 +407,7 @@ async fn deploy_rebase(
                     AnsibleAction::PortsCheck,
                     AnsibleAction::XuiAuth,
                     AnsibleAction::AddInbound,
+                    AnsibleAction::FirewallSave,
                 ]);
             }
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+
+- Restoration of the last firewall state in case of a system restart or crash
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

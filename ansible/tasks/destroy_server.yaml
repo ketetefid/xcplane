@@ -121,6 +121,7 @@
     - /etc/x-ui
     - /etc/ssh/sshd_config.d/00-ansible.conf
     - /etc/systemd/system/ssh.socket.d
+    - /etc/systemd/system/nftables.service.d
 ########################################################
 - name: Destruction Task 9 - Remove the official nginx repository
   ansible.builtin.deb822_repository:

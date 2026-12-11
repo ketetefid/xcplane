@@ -55,6 +55,7 @@ The current action model includes the following in order:
 | 22 | Firewall           |
 | 23 | SSH                |
 | 24 | DestroyServer      |
+| 25 | FirewallSave       |
 
 The exact composition of actions depends on the operation being performed where
 one or a group of these actions are selected.
@@ -91,6 +92,7 @@ NginxRestoreConfig = Restores Nginx config file as a corrective action using "ng
 XrayRestart = Restarts XUI panel as a corrective action using "xui_restart.yaml";
 XrayRestoreDB = Restores XUI DB as a corrective action using "xui_restore_db.yaml";
 DestroyServer = Destroys a Production server and turns it into Offgrid using "destroy_server.yaml";
+FirewallSave = Saves the last state of firewall using "firewall_save.yaml";
 ```
 ## Passed variables to Ansible
 

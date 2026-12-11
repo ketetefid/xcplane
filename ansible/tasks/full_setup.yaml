@@ -39,3 +39,7 @@
   ansible.builtin.include_tasks:
     file: "{{ playbook_dir }}/tasks/ssh_setup.yaml"
 ########################################################
+- name: Save firewall state
+  ansible.builtin.include_tasks:
+    file: "{{ playbook_dir }}/tasks/firewall_save.yaml"
+########################################################
