@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-21
+
+### Changed
+
+- Reconciliation success is now evaluated on a per-server basis rather than across the cloud as a whole
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed

@@ -11,7 +11,7 @@ use std::{
 use strum_macros::AsRefStr;
 use tokio::fs;
 use tokio::task::JoinSet;
-use tracing::{Instrument, Span, info, instrument, warn};
+use tracing::{Instrument, Span, error, info, instrument, warn};
 use url::Host;
 
 use crate::{
@@ -174,7 +174,8 @@ pub async fn reconcile_cloud(
         .map(|name| (old_map.get(name).cloned(), new_map.get(name).cloned()))
         .collect();
 
-    // Collect the servers that will need Rebase actions
+    // Collect the servers that will need Rebase actions, as a vector of
+    // (old server, merged server) tuple
     let mut servers_to_rebase = vec![];
 
     /*
@@ -272,7 +273,7 @@ pub async fn reconcile_cloud(
         }
     }
 
-    let final_cloud = Cloud {
+    let mut final_cloud = Cloud {
         servers: merged_servers,
         settings: new.settings.clone(),
     };
@@ -284,7 +285,13 @@ pub async fn reconcile_cloud(
 
     if mode == &ReconMode::Rebase {
         let rebase_data_hm = rebase_data_opt.ok_or("RebaseData is empty in a Rebase action.")?;
-        deploy_rebase(workspace, servers_to_rebase, rebase_data_hm).await?
+        deploy_rebase(
+            workspace,
+            &mut final_cloud,
+            servers_to_rebase,
+            rebase_data_hm,
+        )
+        .await?
     }
 
     // If everything went well, return the reconciled cloud
@@ -295,12 +302,13 @@ pub async fn reconcile_cloud(
 /// Rebase
 async fn deploy_rebase(
     workspace: Arc<WorkSpace>,
+    final_cloud: &mut Cloud,
     recon_pairs: Vec<(Arc<KetServer>, Arc<KetServer>)>,
     rebase_data_hm: HashMap<String, RebaseData>,
 ) -> Result<(), BoxError> {
     let mut rebase_set = JoinSet::new();
 
-    for (old_server, new_server) in recon_pairs {
+    for (old_server, new_server) in recon_pairs.clone() {
         let mut ansible_actions = Vec::new();
 
         if old_server.ip.to_string() != new_server.ip.to_string() {
@@ -460,35 +468,46 @@ async fn deploy_rebase(
     while let Some(res) = rebase_set.join_next().await {
         let joinset_task = res?;
 
-        if !joinset_task.task?.output.status.success() {
-            return Err(format!(
-                "Rebase failed because remote action on server '{}' encountered an error.",
-                joinset_task.server.name
-            )
-            .into());
+        if joinset_task.task?.output.status.success() {
+            // We always update SSH port in AnsibleConn for the server after
+            // reconciliation
+            let old_conn = joinset_task
+                .server
+                .ansible_conn
+                .load_full()
+                .ok_or("Couldn't unwrap AnsibleConn in deploy_rebase.")?;
+
+            let updated_conn = AnsibleConn {
+                ansible_host: old_conn.ansible_host.clone(),
+                ansible_port: Some(joinset_task.server.ssh_port),
+                ansible_user: old_conn.ansible_user,
+                ansible_connection: None,
+            };
+
+            joinset_task
+                .server
+                .ansible_conn
+                .store(Some(Arc::new(updated_conn)));
+
+            info!(server = joinset_task.server.name, "succeeded");
+        } else {
+            // For those servers that fail the rebase operation, the old state
+            // will be reinstated.
+            if let Some(the_failed_server) = final_cloud
+                .servers
+                .iter_mut()
+                .find(|s| s.name == joinset_task.server.name)
+            {
+                if let Some((old_server, _merged_server)) = recon_pairs
+                    .iter()
+                    .find(|s| s.0.name == joinset_task.server.name)
+                {
+                    *the_failed_server = old_server.clone();
+                }
+            }
+
+            error!(server = joinset_task.server.name, "failed");
         }
-
-        // We always update SSH port in AnsibleConn for the server after
-        // reconciliation
-        let old_conn = joinset_task
-            .server
-            .ansible_conn
-            .load_full()
-            .ok_or("Couldn't unwrap AnsibleConn in deploy_rebase.")?;
-
-        let updated_conn = AnsibleConn {
-            ansible_host: old_conn.ansible_host.clone(),
-            ansible_port: Some(joinset_task.server.ssh_port),
-            ansible_user: old_conn.ansible_user,
-            ansible_connection: None,
-        };
-
-        joinset_task
-            .server
-            .ansible_conn
-            .store(Some(Arc::new(updated_conn)));
-
-        info!(server = joinset_task.server.name, "completed successfully");
     }
 
     Ok(())
