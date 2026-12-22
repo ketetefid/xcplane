@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-22
+
+### Fixed
+
+- IPv6 stack must be enabled in managed servers, and is now checked before a full setup
+
 ## [0.4.0] - 2026-12-21
 
 ### Changed
