@@ -101,6 +101,7 @@
         zone: "{{ cloudflare_zone }}"
         record: "_acme-challenge"
         type: TXT
+        value: "acme-cleanup-{{ base_hostname }}"
         state: absent
 
     - name: ACME Task 5.3 - Cleanup ACME CNAME records

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1] - 2026-12-24
+
+### Fixed
+
+- Fixed another race condition in ACME Ansible task
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
