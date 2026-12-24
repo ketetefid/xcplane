@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use isocountry::CountryCode;
 use reqwest::Client;
 use serde::{Deserialize, Serialize, Serializer};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -618,6 +618,26 @@ impl fmt::Debug for Inbound {
             .field("expiry", &self.expiry)
             .field("comment", &self.comment)
             .finish()
+    }
+}
+
+impl KetServer {
+    /// A function that checks if primary parameters of a server has been
+    /// changed and it needs reconciliation or not
+    pub fn full_eq(&self, other: &KetServer) -> bool {
+        self.ip == other.ip
+            && self.domain == other.domain
+            && self.region == other.region
+            && self.state.load() == other.state.load()
+            && self.enabled == other.enabled
+            && self.ssh_port == other.ssh_port
+            && self.dns_subdomain == other.dns_subdomain
+            && self.ui_subdomain == other.ui_subdomain
+            && self.sub_subdomain == other.sub_subdomain
+            && self.cloudflare_proxied == other.cloudflare_proxied
+            && self.outbound_block == other.outbound_block
+            && self.inbounds.iter().collect::<HashSet<_>>()
+                == other.inbounds.iter().collect::<HashSet<_>>()
     }
 }
 

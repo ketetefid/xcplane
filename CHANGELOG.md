@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] - 2026-12-24
+
+### Added
+
+- `xcplane status` now shows the reconciliation state of cloud, too
+
+### Fixed
+
+- Initial solo TXT cleanup in ACME task does not create a race condition anymore
+
 ## [0.4.1] - 2026-12-22
 
 ### Fixed

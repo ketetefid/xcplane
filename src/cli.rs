@@ -128,12 +128,24 @@ pub struct TaskSummary {
     pub running: bool,
 }
 
+/// A summary of reconciliation status of the cloud, showing where it is needed
+#[derive(Serialize, Debug)]
+pub struct ReconStatus {
+    /// Shows which global options need reconciliation
+    pub settings: Option<Vec<String>>,
+    /// The list of servers that need reconciliation
+    pub servers: Option<Vec<String>>,
+    /// Whether the cloud as a whole needs reconciliation or not
+    pub reconciled: bool,
+}
+
 /// A summary of the cloud health which is given as the response of 'status'
 /// CLI argument
 #[derive(Serialize, Debug)]
 pub struct CloudSummary {
     pub tasks: Vec<TaskSummary>,
     pub cloud: Vec<ServerSummary>,
+    pub reconcile_status: ReconStatus,
 }
 
 /// This struct holds the links and secrets of servers when communicating with

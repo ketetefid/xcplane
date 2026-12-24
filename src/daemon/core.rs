@@ -468,7 +468,9 @@ async fn daemon_core(
 			}
 
 			let tasks_summary = taskmap.status();
-			let cloud_summary = get_summary(svc_summary, tasks_summary, status_opts);
+                        let cloud_summary = get_summary(workspace.clone(), &the_cloud, svc_summary,
+                            tasks_summary, status_opts).await;
+
 			let _ = cmd.reply.send(Ok(cloud_summary));
                     },
 

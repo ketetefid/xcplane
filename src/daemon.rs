@@ -8,7 +8,8 @@ use nix::sys::signal::kill as nixkill;
 use nix::unistd::Pid;
 use reqwest::Client;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Write;
 use std::path::Path;
@@ -25,16 +26,16 @@ use tracing::{Instrument, Span, info, instrument};
 
 use crate::ansible::destroy_server;
 use crate::cli::{
-    CloudSummary, DestroyOpts, ExpandOpts, RebaseOpts, ReplyFormat, ServerCreds, ServerSummary,
-    ShowSecrets, StatusOpts, SvcHealthSummary, SvcSummary, TaskSummary,
+    CloudSummary, DestroyOpts, ExpandOpts, RebaseOpts, ReconStatus, ReplyFormat, ServerCreds,
+    ServerSummary, ShowSecrets, StatusOpts, SvcHealthSummary, SvcSummary, TaskSummary,
 };
 use crate::cloud::reconcile::{RebaseData, ReconMode, create_rebase_data};
 use crate::cloud::{parse_cloud_config, spawn_task};
 use crate::constants::{EXIT_REBASE, EXIT_RELOAD, EXIT_REMAP, EXIT_RESTART, PID_NAME, SOCKET_NAME};
 use crate::db::create_backup;
 use crate::types::{
-    BoxError, Cloud, Daemon, DashAction, JoinSetTask, ServerState, SvcEntry, SvcHealth, TaskEntry,
-    TaskHandle, TaskMap, WorkSpace,
+    BoxError, Cloud, Daemon, DashAction, JoinSetTask, KetServer, ServerState, SvcEntry, SvcHealth,
+    TaskEntry, TaskHandle, TaskMap, WorkSpace,
 };
 
 /// The list of commands that are used for channel communication with the the
@@ -554,7 +555,9 @@ pub fn perform_server_destruction(
 // =============================================================
 /// Prepares a summary of the running cloud which is later given to the user as
 /// the response of 'status' CLI argument
-pub fn get_summary(
+pub async fn get_summary(
+    workspace: Arc<WorkSpace>,
+    cloud: &Cloud,
     services: Vec<SvcSummary>,
     tasks_summary: Vec<TaskSummary>,
     status_opts: StatusOpts,
@@ -577,6 +580,7 @@ pub fn get_summary(
             .into_iter()
             .map(|(server, services)| ServerSummary { server, services })
             .collect(),
+        reconcile_status: get_recon_status(&workspace, cloud).await,
     };
 
     if status_opts.full {
@@ -586,34 +590,168 @@ pub fn get_summary(
     }
 }
 // =============================================================
+pub async fn get_recon_status(workspace: &WorkSpace, curr_cloud: &Cloud) -> ReconStatus {
+    let mut settings_to_reconcile = Vec::<String>::new();
+    let mut servers_to_reconcile = Vec::<String>::new();
+
+    match parse_cloud_config(workspace).await {
+        Ok(new_cloud) => {
+            // Checking for any change in global settings
+            if curr_cloud.settings.auto_fix != new_cloud.settings.auto_fix {
+                settings_to_reconcile.push("auto-fix".to_string());
+            }
+
+            if curr_cloud.settings.fix_threshold != new_cloud.settings.fix_threshold {
+                settings_to_reconcile.push("fix-threshold".to_string());
+            }
+
+            if curr_cloud.settings.monitor_interval != new_cloud.settings.monitor_interval {
+                settings_to_reconcile.push("monitor-interval".to_string());
+            }
+
+            if curr_cloud.settings.inbound_set != new_cloud.settings.inbound_set {
+                settings_to_reconcile.push("inbound-set".to_string());
+            }
+
+            // Creating a vector of all server names and their references, to
+            // check if any server has been added, deleted or mutated
+            let curr_map = curr_cloud
+                .servers
+                .iter()
+                .map(|s| (s.name.as_str(), s.clone()))
+                .collect::<HashMap<&str, Arc<KetServer>>>();
+
+            let new_map = new_cloud
+                .servers
+                .iter()
+                .map(|s| (s.name.as_str(), s.clone()))
+                .collect::<HashMap<&str, Arc<KetServer>>>();
+
+            let all_names = curr_map
+                .keys()
+                .chain(new_map.keys())
+                .copied()
+                .collect::<HashSet<_>>();
+
+            let all_servers: Vec<(Option<Arc<KetServer>>, Option<Arc<KetServer>>)> = all_names
+                .into_iter()
+                .map(|s| (curr_map.get(s).cloned(), new_map.get(s).cloned()))
+                .collect();
+
+            for pair in all_servers {
+                match pair {
+                    // Push the names of deleted and added servers to the list
+                    // of to-be-reconciled
+                    (Some(s), None) | (None, Some(s)) => {
+                        servers_to_reconcile.push(s.name.clone());
+                    }
+
+                    // Check if a primary parameter of an existing server has
+                    // been changed or not
+                    (Some(s1), Some(s2)) => {
+                        if !s1.full_eq(&s2) {
+                            servers_to_reconcile.push(s1.name.clone());
+                        }
+                    }
+
+                    (None, None) => {
+                        unreachable!()
+                    }
+                }
+            }
+
+            let reconciled = settings_to_reconcile.is_empty() && servers_to_reconcile.is_empty();
+
+            ReconStatus {
+                settings: Some(settings_to_reconcile),
+                servers: Some(servers_to_reconcile),
+                reconciled,
+            }
+        }
+
+        // In case of an error in the cloud config file, we define the status as
+        // "not reconciled"
+        Err(_) => ReconStatus {
+            settings: None,
+            servers: None,
+            reconciled: false,
+        },
+    }
+}
+// =============================================================
 /// Creates a human-readable report from the summary of cloud
 pub fn humanize_status_report(summary: &CloudSummary) -> String {
-    let mut lines = Vec::new();
+    let mut lines = Vec::<Cow<str>>::new();
+    let mut tasks_ok = true;
+    let mut services_ok = true;
 
     // Report crashed tasks
     for task in &summary.tasks {
         if !task.running {
-            lines.push(format!("Task '{}' has crashed.", task.task));
+            lines.push(format!("Task '{}' has crashed.", task.task).into());
+            tasks_ok = false;
         }
+    }
+
+    if tasks_ok {
+        lines.push("✓ All tasks are running.".into());
     }
 
     // Report unhealthy services
     for server in &summary.cloud {
         for service in &server.services {
             if service.health != SvcHealth::Ok {
-                lines.push(format!(
-                    "Service {} on server '{}' is {}.",
-                    service.service, server.server, service.health,
-                ));
+                lines.push(
+                    format!(
+                        "Service {} on server '{}' is {}.",
+                        service.service, server.server, service.health,
+                    )
+                    .into(),
+                );
+                services_ok = false;
             }
         }
     }
 
-    match (lines.is_empty(), summary.cloud.is_empty()) {
-        (false, _) => lines.join("\n"),
-        (true, true) => "All tasks are running.".to_string(), // No prod. cloud
-        (true, false) => "All tasks are running. All services are Ok.".to_string(),
+    // Only show if the cloud has at least one production server
+    if services_ok && !summary.cloud.is_empty() {
+        lines.push("✓ All services are Ok.".into());
+    };
+
+    // Report settings and/or servers that need reconciliation
+    match (
+        summary.reconcile_status.reconciled,
+        &summary.reconcile_status.settings,
+        &summary.reconcile_status.servers,
+    ) {
+        // get_status_report returns either bool,Some,Some or bool,None,None but
+        // here we needed to take care of all logical possibilities.
+        (false, None, _) | (false, _, None) => {
+            lines.push("Cloud config file cannot be parsed.".into())
+        }
+
+        (false, Some(settings), Some(servers)) => {
+            if !settings.is_empty() {
+                lines.push(
+                    format!(
+                        "Cloud settings need reconciliation: {}",
+                        settings.join(", ")
+                    )
+                    .into(),
+                )
+            }
+
+            if !servers.is_empty() {
+                lines.push(
+                    format!("Cloud servers need reconciliation: {}", servers.join(", ")).into(),
+                )
+            }
+        }
+
+        (true, _, _) => lines.push("✓ Cloud is reconciled with the desired state.".into()),
     }
+
+    lines.join("\n")
 }
 // =============================================================
 /// Watches for SIGINT, SIGTERM & SIGHUP signals and sends them to the daemon core
