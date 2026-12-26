@@ -53,6 +53,8 @@ Current list of supported xcplane commands are:
   
   status     Inquires about the health status of cloud
   
+  show       Shows the current, monitored cloud
+  
   reset-fix  Resets the fix tries for all of the service monitoring tasks
   
   expand     Expands the cloud by running full setup on an enabled Offgrid server
