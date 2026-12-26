@@ -26,8 +26,9 @@ use tracing::{Instrument, Span, info, instrument};
 
 use crate::ansible::destroy_server;
 use crate::cli::{
-    CloudSummary, DestroyOpts, ExpandOpts, RebaseOpts, ReconStatus, ReplyFormat, ServerCreds,
-    ServerSummary, ShowSecrets, StatusOpts, SvcHealthSummary, SvcSummary, TaskSummary,
+    CloudShowOpts, CloudSummary, DestroyOpts, ExpandOpts, RebaseOpts, ReconStatus, ReplyFormat,
+    ServerCreds, ServerSummary, ShowOpts, ShowSecrets, StatusOpts, SvcHealthSummary, SvcSummary,
+    TaskSummary,
 };
 use crate::cloud::reconcile::{RebaseData, ReconMode, create_rebase_data};
 use crate::cloud::{parse_cloud_config, spawn_task};
@@ -47,6 +48,7 @@ pub enum DaemonComm {
     Remap,
     Rebase(RebaseOpts),
     Status(StatusOpts),
+    Show(ShowOpts),
     Shutdown,
     Restart,
     ResetFix,
@@ -73,6 +75,7 @@ pub struct DaemonRequest {
 pub enum DaemonReply {
     Message(String),
     Status(CloudSummary),
+    Show(String),
     Credentials(HashMap<String, ServerCreds>),
     Clients(HashMap<String, String>),
     SetupInquiry(bool),
@@ -143,12 +146,23 @@ impl fmt::Display for DaemonComm {
             DaemonComm::ResetFix => write!(f, "ResetFix"),
             DaemonComm::Restart => write!(f, "Restart"),
             DaemonComm::Shutdown => write!(f, "Shutdown"),
+
             DaemonComm::Status(StatusOpts { full: false }) => write!(f, "Status"),
             DaemonComm::Status(StatusOpts { full: true }) => write!(f, "Full Status"),
+
+            DaemonComm::Show(ShowOpts { option: None }) => write!(f, "Show cloud"),
+            DaemonComm::Show(ShowOpts {
+                option: Some(CloudShowOpts::Server { name }),
+            }) => write!(f, "Show server {name}"),
+            DaemonComm::Show(ShowOpts {
+                option: Some(CloudShowOpts::Settings),
+            }) => write!(f, "Show cloud settings"),
+
             DaemonComm::Credentials(ShowSecrets { show_all: true }) => {
                 write!(f, "Credentials-All")
             }
             DaemonComm::Credentials(ShowSecrets { show_all: false }) => write!(f, "Credentials"),
+
             DaemonComm::Clients => write!(f, "Clients"),
             DaemonComm::SetupInquiry(task_entry) => {
                 write!(f, "Inquiry on {}", task_entry.nice_display())
@@ -752,6 +766,32 @@ pub fn humanize_status_report(summary: &CloudSummary) -> String {
     }
 
     lines.join("\n")
+}
+// =============================================================
+/// From the currently running cloud presents any one of the settings, a given
+/// server, or the whole cloud.
+pub fn show_cloud(cloud: &Cloud, show_opts: &ShowOpts) -> Result<DaemonReply, BoxError> {
+    if let Some(opts) = &show_opts.option {
+        match opts {
+            CloudShowOpts::Settings => Ok(DaemonReply::Show(format!("{:#?}", cloud.settings))),
+
+            CloudShowOpts::Server { name } => {
+                if let Some(server) = cloud.servers.iter().find(|s| &s.name == name) {
+                    // We have already defined a unified custom style for both Debug &
+                    // Display formats
+                    Ok(DaemonReply::Show(format!("{:#?}", server)))
+                } else {
+                    Err(
+                        format!("A server with name '{}' does not exist in the cloud.", name)
+                            .into(),
+                    )
+                }
+            }
+        }
+    } else {
+        // No given option means the whole cloud is requested
+        Ok(DaemonReply::Show(format!("{:#?}", cloud)))
+    }
 }
 // =============================================================
 /// Watches for SIGINT, SIGTERM & SIGHUP signals and sends them to the daemon core

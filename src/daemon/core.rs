@@ -11,7 +11,7 @@ use tracing::{debug, error, info_span, warn};
 use super::{
     DaemonComm, DaemonLock, DaemonNext, DaemonPrereq, DaemonReply, DaemonRequest, DaemonRuntime,
     ReconMode, SvcComm, build_servers_creds, check_and_backup, get_cloud_clients, get_summary,
-    log_command, perform_server_destruction, sigx_watcher,
+    log_command, perform_server_destruction, show_cloud, sigx_watcher,
     startup::{acquire_lock, check_prereq, prepare_runtime, prepare_workspace, validate_workspace},
 };
 
@@ -472,6 +472,13 @@ async fn daemon_core(
                             tasks_summary, status_opts).await;
 
 			let _ = cmd.reply.send(Ok(cloud_summary));
+                    },
+
+                    DaemonComm::Show(show_opts) => {
+                        log_command(&cmd_str);
+                        let shown_cloud = show_cloud(&the_cloud, &show_opts);
+
+                        let _ = cmd.reply.send(shown_cloud);
                     },
 
                     DaemonComm::ResetFix => {

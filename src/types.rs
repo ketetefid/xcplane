@@ -577,7 +577,7 @@ impl Clone for KetServer {
 
 impl fmt::Display for KetServer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, " ----------------- KetServer -----------------")?;
+        writeln!(f, "\n ----------------- KetServer -----------------")?;
         writeln!(f, "                name: {}", self.name)?;
         writeln!(f, "                  IP: {}", self.ip)?;
         writeln!(f, "              domain: {}", self.domain.to_string())?;

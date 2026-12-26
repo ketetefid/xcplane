@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- `xcplane show` as a subcommand to show the currently monitored cloud
+
 ## [0.5.1] - 2026-12-24
 
 ### Fixed

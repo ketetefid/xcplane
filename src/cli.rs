@@ -62,6 +62,9 @@ pub enum CliComm {
     /// Inquires about the health status of cloud
     Status(StatusOpts),
 
+    /// Shows the current, monitored cloud
+    Show(ShowOpts),
+
     /// Resets the fix tries for all of the service monitoring tasks
     ResetFix,
 
@@ -201,6 +204,19 @@ pub struct DestroyOpts {
     pub server: String,
 }
 
+#[derive(Args, Clone, Debug, Serialize, Deserialize)]
+pub struct ShowOpts {
+    #[command(subcommand)]
+    pub option: Option<CloudShowOpts>,
+}
+
+#[derive(Subcommand, Clone, Debug, Serialize, Deserialize)]
+pub enum CloudShowOpts {
+    /// Shows only this server
+    Server { name: String },
+    /// Shows only the global settings of the cloud
+    Settings,
+}
 ///////////////////////////////////////////////////////////////////
 // ============================================================= //
 ///////////////////////////////////////////////////////////////////
@@ -212,6 +228,8 @@ impl SocketMessage {
             // Message variant is intended to be readable and we directly send
             // it
             SocketMessage::Ok(DaemonReply::Message(mes)) => Ok(mes.to_owned()),
+            // For better readability, we send the represented cloud directly
+            SocketMessage::Ok(DaemonReply::Show(cloud)) => Ok(cloud.to_owned()),
             SocketMessage::Ok(reply) if reply.reply_format() == ReplyFormat::Toml => {
                 Ok(toml::to_string_pretty(self)?)
             }
@@ -228,6 +246,7 @@ impl CliComm {
             CliComm::Restart => DaemonComm::Restart,
             CliComm::Shutdown => DaemonComm::Shutdown,
             CliComm::Status(status_opts) => DaemonComm::Status(status_opts),
+            CliComm::Show(show_opts) => DaemonComm::Show(show_opts),
             CliComm::Reload => DaemonComm::Reload,
             CliComm::Remap => DaemonComm::Remap,
             CliComm::Rebase(rebase_opts) => DaemonComm::Rebase(rebase_opts),
@@ -332,6 +351,8 @@ pub fn process_socket_reply(clicomm: &CliComm, reply: &str) -> Result<(), BoxErr
         // For showing credentials and list of clients, we use the pager as a
         // more secure option
         CliComm::Creds(_) | CliComm::Clients => show_with_less(reply)?,
+        // Representing the cloud with 'less' is 'more readable'
+        CliComm::Show(_) => show_with_less(reply)?,
         _ => println!("Received reply from the socket:\n\n{}", reply),
     }
 
