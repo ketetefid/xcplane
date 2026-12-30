@@ -42,7 +42,8 @@ impl TaskEntry {
             TaskEntry::SocketListener
             | TaskEntry::SignalWatcher
             | TaskEntry::Aggregator
-            | TaskEntry::GeoipUpdater => None,
+            | TaskEntry::GeoipUpdater
+            | TaskEntry::AppChecker => None,
         }
     }
 
@@ -59,7 +60,8 @@ impl TaskEntry {
             | TaskEntry::SocketListener
             | TaskEntry::SignalWatcher
             | TaskEntry::Aggregator
-            | TaskEntry::GeoipUpdater => None,
+            | TaskEntry::GeoipUpdater
+            | TaskEntry::AppChecker => None,
         }
     }
 
@@ -68,7 +70,8 @@ impl TaskEntry {
             TaskEntry::SocketListener
             | TaskEntry::SignalWatcher
             | TaskEntry::Aggregator
-            | TaskEntry::GeoipUpdater => info_span!("monitor", task = %self),
+            | TaskEntry::GeoipUpdater
+            | TaskEntry::AppChecker => info_span!("monitor", task = %self),
 
             TaskEntry::FullSetup(server)
             | TaskEntry::DestroyServer(server)

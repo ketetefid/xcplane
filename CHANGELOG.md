@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-30
+
+### Added
+
+- Version monitoring, and notifying of an available update in `xcplane status`
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

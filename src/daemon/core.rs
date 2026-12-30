@@ -17,8 +17,8 @@ use super::{
 
 use crate::cloud::reconcile::reconcile_cloud;
 use crate::cloud::service::{
-    SvcContext, run_acme_checker, run_aggregator, run_geoip_updater, run_svc_monitor,
-    run_xuidb_pruner,
+    SvcContext, app_version_checker, run_acme_checker, run_aggregator, run_geoip_updater,
+    run_svc_monitor, run_xuidb_pruner,
 };
 use crate::cloud::{expand_cloud, parse_cloud_config, spawn_task};
 use crate::constants::{
@@ -113,6 +113,7 @@ async fn daemon_core(
         action_map,
         atomic_port,
         aggregator_ch: (txa, rxa),
+        update_checker_ch: (txu, rxu),
     } = runtime_data;
 
     // Parse the config file and get the new declarative cloud, if this is a
@@ -148,6 +149,21 @@ async fn daemon_core(
             .entry(geoip_task)
             .or_insert(TaskHandle::Detached(jh));
     }
+
+    /////////////////////// xcplane update checker ///////////////////////
+
+    let app_checker = TaskEntry::AppChecker;
+
+    if !taskmap.tasks.contains_key(&app_checker) {
+        let jh = spawn_task(app_version_checker(rxu), app_checker.clone());
+
+        taskmap
+            .tasks
+            .entry(app_checker)
+            .or_insert(TaskHandle::Detached(jh));
+    }
+
+    ///////////////////////////////////////////////////////////////////
 
     // Set up the schema for the DB if it hasn't already been created
     create_db(sqlconn.clone()).await?;
@@ -469,9 +485,9 @@ async fn daemon_core(
 
 			let tasks_summary = taskmap.status();
                         let cloud_summary = get_summary(workspace.clone(), &the_cloud, svc_summary,
-                            tasks_summary, status_opts).await;
+                            tasks_summary, status_opts, txu.clone()).await;
 
-			let _ = cmd.reply.send(Ok(cloud_summary));
+			let _ = cmd.reply.send(cloud_summary);
                     },
 
                     DaemonComm::Show(show_opts) => {

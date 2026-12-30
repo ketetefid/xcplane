@@ -14,7 +14,7 @@ use tokio_rusqlite::Connection as SqlConn;
 use tracing::{debug, error, info, instrument, warn};
 use users::get_effective_uid;
 
-use super::{DaemonLock, DaemonPrereq, DaemonRequest, DaemonRuntime, SvcComm};
+use super::{DaemonLock, DaemonPrereq, DaemonRequest, DaemonRuntime, SvcComm, VersionChecker};
 use crate::ansible::AnsibleAction;
 use crate::cli::socket_listener;
 use crate::cloud::spawn_task;
@@ -394,6 +394,10 @@ pub async fn prepare_runtime() -> Result<DaemonRuntime, BoxError> {
      */
     let (txa, rxa) = mpsc::channel::<(usize, SvcEntry)>(500);
 
+    // A channel to xcplane version checker where the latest version is fetched
+    // and stored
+    let (txu, rxu) = mpsc::channel::<VersionChecker>(5);
+
     /*
     action_map:
 
@@ -426,6 +430,7 @@ pub async fn prepare_runtime() -> Result<DaemonRuntime, BoxError> {
         action_map,
         atomic_port,
         aggregator_ch: (txa, rxa),
+        update_checker_ch: (txu, rxu),
     };
 
     info!("constructed runtime state");

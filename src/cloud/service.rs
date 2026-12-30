@@ -8,6 +8,8 @@ use rand::thread_rng;
 use reqwest;
 use reqwest::Client;
 use rustls::pki_types::ServerName;
+use semver::Version;
+use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -29,9 +31,9 @@ use url::Url;
 use webpki_roots;
 
 use crate::ansible::{AnsibleAction, AnsibleRun};
-use crate::cli::SvcSummary;
+use crate::cli::{AppVersionInfo, SvcSummary};
 use crate::constants::{IPV4_ENDPOINTS, IPV6_ENDPOINTS, SVC_TIMEOUT, XCPLANE_AGENT, XRAY_BIN};
-use crate::daemon::SvcComm;
+use crate::daemon::{SvcComm, VersionChecker};
 use crate::db::{read_status_data, write_status_data};
 use crate::nft::{create_geoip_db, dl_geoip_data};
 use crate::types::{
@@ -332,6 +334,67 @@ pub async fn run_aggregator(
                     stats_vec = vec![];
 		}
             },
+        }
+    }
+}
+// =============================================================
+/// Fetches the latest version tag of xcplane, and checks whether the currently
+/// running version is up-to-date
+pub async fn app_version_checker(mut rxu: Receiver<VersionChecker>) -> Result<(), BoxError> {
+    // A struct for holding the Github API result on latest version checking
+    #[derive(Deserialize)]
+    struct LatestResult {
+        tag_name: String,
+    }
+
+    // Github API wants a user agent
+    let client = reqwest::Client::builder()
+        .user_agent(XCPLANE_AGENT)
+        .timeout(Duration::from_secs(SVC_TIMEOUT))
+        .build()?;
+
+    let current_version = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    // The initial version is set to the current version and will be updated in
+    // the loop every 12 hours
+    let mut the_version = current_version.clone();
+    let mut interval = intrvl(Duration::from_hours(12));
+
+    loop {
+        #[rustfmt::skip]
+        tokio::select! {
+            _i = interval.tick() => {
+                let get_version_info =
+                client.get("https://api.github.com/repos/ketetefid/xcplane/releases/latest").send().await;
+
+                // A network error should not abort the long-running task
+                match get_version_info {
+                    Ok(latest_info) => {
+                        let latest_result_str = latest_info.text().await?;
+                        let latest_result = serde_json::from_str::<LatestResult>(&latest_result_str)?;
+
+                        // Releases are tagged like "v1.2.3"
+                        let latest_version = latest_result
+                        .tag_name
+                        .split("v")
+                        .nth(1)
+                        .and_then(|s| Version::parse(s).ok())
+                        .ok_or("Could not parse the latest version via Github API.")?;
+
+                        // To present a locally built higher version as up-to-date
+                        the_version = latest_version.max(the_version);
+                    }
+
+                    Err(e) => error!(error = %e, "failed to check the latest version"),
+                }
+            }
+
+            Some(VersionChecker { replier }) = rxu.recv() => {
+                let version_info = AppVersionInfo {
+                    version: the_version.to_string(),
+                    is_up2date: the_version == current_version,
+                };
+                let _ = replier.send(version_info);
+            }
         }
     }
 }

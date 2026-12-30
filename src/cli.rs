@@ -142,13 +142,22 @@ pub struct ReconStatus {
     pub reconciled: bool,
 }
 
-/// A summary of the cloud health which is given as the response of 'status'
-/// CLI argument
+/// A struct holding the latest available semantic version of xcplane, and
+/// whether the current version is up-to-date or not
+#[derive(Serialize, Debug)]
+pub struct AppVersionInfo {
+    pub version: String,
+    pub is_up2date: bool,
+}
+
+/// A summary of the cloud health, reconciliation status, and program version
+/// information which are given as the response of 'status' CLI argument
 #[derive(Serialize, Debug)]
 pub struct CloudSummary {
     pub tasks: Vec<TaskSummary>,
     pub cloud: Vec<ServerSummary>,
     pub reconcile_status: ReconStatus,
+    pub version_info: AppVersionInfo,
 }
 
 /// This struct holds the links and secrets of servers when communicating with

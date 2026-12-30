@@ -71,6 +71,7 @@ pub enum TaskEntry {
     XuiDbPruner(Arc<KetServer>),
     AcmeChecker(Arc<KetServer>),
     GeoipUpdater,
+    AppChecker,
 }
 
 /// TaskHandle carries TaskEntry's joinhandle for different possible output

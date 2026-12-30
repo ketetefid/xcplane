@@ -26,9 +26,9 @@ use tracing::{Instrument, Span, info, instrument};
 
 use crate::ansible::destroy_server;
 use crate::cli::{
-    CloudShowOpts, CloudSummary, DestroyOpts, ExpandOpts, RebaseOpts, ReconStatus, ReplyFormat,
-    ServerCreds, ServerSummary, ShowOpts, ShowSecrets, StatusOpts, SvcHealthSummary, SvcSummary,
-    TaskSummary,
+    AppVersionInfo, CloudShowOpts, CloudSummary, DestroyOpts, ExpandOpts, RebaseOpts, ReconStatus,
+    ReplyFormat, ServerCreds, ServerSummary, ShowOpts, ShowSecrets, StatusOpts, SvcHealthSummary,
+    SvcSummary, TaskSummary,
 };
 use crate::cloud::reconcile::{RebaseData, ReconMode, create_rebase_data};
 use crate::cloud::{parse_cloud_config, spawn_task};
@@ -101,6 +101,11 @@ pub enum SvcComm {
     GetSummary(oneshot::Sender<SvcSummary>),
 }
 
+/// A struct for requesting xcplane version information over a channel
+pub struct VersionChecker {
+    pub replier: oneshot::Sender<AppVersionInfo>,
+}
+
 /// When the daemon starts and acquires the socket and PID locks, this struct
 /// holds the daemon channel information and the joinhandle of socket listener
 /// task
@@ -124,6 +129,7 @@ pub struct DaemonRuntime {
     action_map: Arc<DashMap<TaskEntry, DashAction>>,
     atomic_port: Arc<AtomicU16>,
     aggregator_ch: (Sender<(usize, SvcEntry)>, Receiver<(usize, SvcEntry)>),
+    update_checker_ch: (Sender<VersionChecker>, Receiver<VersionChecker>),
 }
 
 ///////////////////////////////////////////////////////////////////
@@ -575,7 +581,8 @@ pub async fn get_summary(
     services: Vec<SvcSummary>,
     tasks_summary: Vec<TaskSummary>,
     status_opts: StatusOpts,
-) -> DaemonReply {
+    txu: Sender<VersionChecker>,
+) -> Result<DaemonReply, BoxError> {
     let mut servers: HashMap<String, Vec<SvcHealthSummary>> = HashMap::new();
 
     for svc in services {
@@ -588,6 +595,11 @@ pub async fn get_summary(
             });
     }
 
+    let (txv, rxv) = oneshot::channel();
+    let version_checker = VersionChecker { replier: txv };
+
+    txu.send(version_checker).await?;
+
     let cloud_summary = CloudSummary {
         tasks: tasks_summary,
         cloud: servers
@@ -595,12 +607,13 @@ pub async fn get_summary(
             .map(|(server, services)| ServerSummary { server, services })
             .collect(),
         reconcile_status: get_recon_status(&workspace, cloud).await,
+        version_info: rxv.await?,
     };
 
     if status_opts.full {
-        DaemonReply::Status(cloud_summary)
+        Ok(DaemonReply::Status(cloud_summary))
     } else {
-        DaemonReply::Message(humanize_status_report(&cloud_summary))
+        Ok(DaemonReply::Message(humanize_status_report(&cloud_summary)))
     }
 }
 // =============================================================
@@ -763,6 +776,18 @@ pub fn humanize_status_report(summary: &CloudSummary) -> String {
         }
 
         (true, _, _) => lines.push("✓ Cloud is reconciled with the desired state.".into()),
+    }
+
+    if summary.version_info.is_up2date {
+        lines.push("✓ xcplane version is up-to-date.".into());
+    } else {
+        lines.push(
+            format!(
+                "There is an update available for xcplane: {}",
+                summary.version_info.version,
+            )
+            .into(),
+        );
     }
 
     lines.join("\n")
